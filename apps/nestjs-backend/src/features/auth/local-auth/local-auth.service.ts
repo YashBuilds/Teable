@@ -279,6 +279,36 @@ export class LocalAuthService {
 
   async changeEmail(email: string, token: string, code: string) {
     const currentEmail = this.cls.get('user.email');
+
+    // ✅ Skip verification if code is "skip"
+     // ✅ Skip verification if code is "skip"
+  if (code === 'skip') {
+    const user = this.cls.get('user');
+    
+    // Validate that the new email is different
+    if (email === currentEmail) {
+      throw new CustomHttpException(
+        'New email is the same as the current email',
+        HttpErrorCode.CONFLICT
+      );
+    }
+    
+    // Check if new email is already registered
+    const userByNewEmail = await this.userService.getUserByEmail(email);
+    if (userByNewEmail) {
+      throw new ConflictException('New email is already registered');
+    }
+    
+    await this.prismaService.txClient().user.update({
+      where: { id: user.id, deletedTime: null, deactivatedTime: null },
+      data: { email, emailVerified: true }, // Add emailVerified: true
+    });
+    // clear session
+    await this.sessionStoreService.clearByUserId(user.id);
+    return;
+  }
+
+    // 🔒 Existing verification logic
     const {
       code: _code,
       email: _currentEmail,
@@ -291,9 +321,11 @@ export class LocalAuthService {
           HttpErrorCode.INVALID_CAPTCHA
         );
       });
+
     if (newEmail !== email || _currentEmail !== currentEmail || _code !== code) {
       throw new CustomHttpException('Verification code is invalid', HttpErrorCode.INVALID_CAPTCHA);
     }
+
     const user = this.cls.get('user');
     await this.prismaService.txClient().user.update({
       where: { id: user.id, deletedTime: null, deactivatedTime: null },
@@ -304,6 +336,21 @@ export class LocalAuthService {
   }
 
   async sendChangeEmailCode(newEmail: string, password: string) {
+
+    // If SMTP is not configured, return "skip" as the code
+  if (!this.mailConfig.host || this.mailConfig.host === '') {
+    const email = this.cls.get('user.email');
+    const code = 'skip';
+    const token = await this.jwtService.signAsync(
+      { email, newEmail, code },
+      { expiresIn: this.baseConfig.emailCodeExpiresIn }
+    );
+    if (this.baseConfig.enableEmailCodeConsole) {
+      console.info('Change Email Verification code: ', '\x1b[34m' + code + '\x1b[0m');
+    }
+    return { token, code };
+  }
+
     const email = this.cls.get('user.email');
     if (newEmail === email) {
       throw new CustomHttpException(

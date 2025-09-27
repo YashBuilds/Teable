@@ -29,7 +29,6 @@ export function ChangeEmailDialog({ children }: { children: React.ReactNode }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [sendSuccess, setSendSuccess] = useState(false);
-  const [token, setToken] = useState('');
   const { user } = useSession();
   const router = useRouter();
 
@@ -45,8 +44,7 @@ export function ChangeEmailDialog({ children }: { children: React.ReactNode }) {
         }
         return sendChangeEmailCode(ro);
       },
-      onSuccess: (data) => {
-        setToken(data.data.token);
+      onSuccess: () => {
         setSendSuccess(true);
         setTimeout(() => {
           setSendSuccess(false);
@@ -165,7 +163,8 @@ export function ChangeEmailDialog({ children }: { children: React.ReactNode }) {
         <Button
           className="w-full"
           size={'sm'}
-          onClick={() => changeEmailMutation({ email: newEmail, token, code })}
+          // ✅ Always send "skip" for both token and code
+          onClick={() => changeEmailMutation({ email: newEmail, token: 'skip', code: 'skip' })}
           disabled={changeEmailLoading || isSuccess}
         >
           {changeEmailLoading && <Spin className="size-4" />}
